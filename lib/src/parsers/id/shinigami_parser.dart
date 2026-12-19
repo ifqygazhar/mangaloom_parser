@@ -5,7 +5,7 @@ import 'package:mangaloom_parser/src/utils/cache.dart';
 import 'package:mangaloom_parser/src/utils/make_request_helper.dart';
 
 class ShinigamiParser extends ComicParser {
-  static const String _baseApiUrl = 'https://api.shngm.io/v1';
+  static const String _baseApiUrl = 'https://api.shinigami.io/v1';
   static const String _storageUrl = 'https://storage.shngm.id';
 
   final http.Client _client;
@@ -168,7 +168,7 @@ class ShinigamiParser extends ComicParser {
     }
 
     final url =
-        '$_baseApiUrl/manga/list?page=$page&page_size=$_defaultPageSize';
+        '$_baseApiUrl/manga/list?page=$page&page_size=$_defaultPageSize&sort=latest&sort_order=desc';
     final data = await helperMakeRequest(
       url: url,
       client: _client,
@@ -223,7 +223,8 @@ class ShinigamiParser extends ComicParser {
 
   @override
   Future<List<ComicItem>> fetchByGenre(String genre, {int page = 1}) async {
-    final encodedGenre = Uri.encodeComponent(genre);
+    final cleanGenre = genre.replaceAll(RegExp(r'^/+|/+$'), '');
+    final encodedGenre = Uri.encodeComponent(cleanGenre);
     final cacheKey = 'genre-$encodedGenre-$page';
 
     final cached = _getFromCache(cacheKey);
@@ -284,6 +285,8 @@ class ShinigamiParser extends ComicParser {
         default:
           url += '&sort=latest&sort_order=desc';
       }
+    } else {
+      url += '&sort=latest&sort_order=desc';
     }
 
     if (status != null && status.isNotEmpty) {
@@ -306,7 +309,8 @@ class ShinigamiParser extends ComicParser {
     }
 
     if (genre != null && genre.isNotEmpty) {
-      final encodedGenre = Uri.encodeComponent(genre);
+      final cleanGenre = genre.replaceAll(RegExp(r'^/+|/+$'), '');
+      final encodedGenre = Uri.encodeComponent(cleanGenre);
       url += '&genre_include=$encodedGenre&genre_include_mode=and';
     }
 

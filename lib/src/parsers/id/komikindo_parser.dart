@@ -248,6 +248,11 @@ class KomikindoParser extends ComicParser {
   @override
   Future<List<ComicItem>> fetchByGenre(String genre, {int page = 1}) async {
     final slug = _extractSlug(genre);
+    // fetchGenres() extracts numeric checkbox IDs (e.g. "435"), which 404 on
+    // /genres/{id}/ and must be queried via /daftar-manga/?genre[]={id}.
+    if (RegExp(r'^\d+$').hasMatch(slug)) {
+      return fetchFiltered(page: page, genre: slug);
+    }
     final cacheKey = 'ki-genre-$slug-$page';
     final cached = _getFromCache(cacheKey);
     if (cached != null) return cached;

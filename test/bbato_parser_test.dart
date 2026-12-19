@@ -44,12 +44,12 @@ void main() {
       parser.dispose();
     });
 
-    test('imageHeaders contains bbato.com Referer', () {
+    test('imageHeaders contains bato1.co.uk Referer', () {
       // CDN (cdn2.merrypsycho.xyz) blocks image requests without the
       // correct Referer (403). Root referer bypasses the CDN block.
       expect(parser.sourceName, 'Bbato');
       expect(parser.language, 'EN');
-      expect(parser.imageHeaders['Referer'], 'https://bbato.com/');
+      expect(parser.imageHeaders['Referer'], 'https://bato1.co.uk/');
       expect(parser.imageHeaders['User-Agent'], isNotEmpty);
     });
 

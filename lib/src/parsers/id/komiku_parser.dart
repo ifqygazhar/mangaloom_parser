@@ -662,6 +662,7 @@ class KomikuParser extends ComicParser {
       'gambar-id.komiku.org',
       'cdn.komiku.org',
       'cdn1.komiku.org',
+      'img.mangaku.top',
     ];
     for (var domain in validDomains) {
       if (url.contains(domain)) return true;

@@ -20,7 +20,7 @@ import 'package:mangaloom_parser/src/utils/cache.dart';
 /// All images (thumbs + chapter pages) are served from a CDN that enforces a
 /// referer check, so the `imageHeaders` below are mandatory or images return 403.
 class BbatoParser extends ComicParser {
-  static const String _baseUrl = 'https://bbato.com';
+  static const String _baseUrl = 'https://bato1.co.uk';
 
   /// Optional injected client. When null, a fresh client is created per
   /// request to avoid bbato.com's aggressive keep-alive connection closing.
@@ -165,21 +165,22 @@ class BbatoParser extends ComicParser {
     final cached = _getFromCache(cacheKey);
     if (cached != null) return cached;
 
-    final doc = await _fetchHtml('$_baseUrl/');
+    final doc = await _fetchHtml('$_baseUrl/home');
 
-    // Site splits popular into tabs (day/week/month). Merge + dedupe.
     final seen = <String>{};
     final items = <ComicItem>[];
-    for (final element in doc.querySelectorAll(
-      '#most-viewed .tab-content .swiper-slide.unit',
-    )) {
-      final a = element.querySelector('a');
-      final href = _toRelativeHref(a?.attributes['href'] ?? '');
+    for (final element in doc.querySelectorAll('#most-viewed .mt-rank-item')) {
+      final href = _toRelativeHref(
+        element.attributes['href'] ??
+            element.querySelector('a')?.attributes['href'] ??
+            '',
+      );
       if (href.isEmpty || href == '/') continue;
       if (seen.contains(href)) continue;
       seen.add(href);
 
-      final title = element.querySelector('span')?.text.trim() ?? '';
+      final title =
+          element.querySelector('.mt-rank-title')?.text.trim() ?? '';
       final thumb = _imageUrl(element.querySelector('img'));
       if (title.isEmpty) continue;
 
@@ -212,25 +213,7 @@ class BbatoParser extends ComicParser {
     final path = page == 1 ? '/updated' : '/updated/page/$page';
     final doc = await _fetchHtml('$_baseUrl$path');
 
-    final items = <ComicItem>[];
-    for (final element in doc.querySelectorAll('.original.card-lg .unit')) {
-      final posterA = element.querySelector('a.poster');
-      final href = _toRelativeHref(posterA?.attributes['href'] ?? '');
-      if (href.isEmpty || href == '/') continue;
-
-      final title = element.querySelector('.info > a')?.text.trim() ?? '';
-      final thumb = _imageUrl(posterA?.querySelector('img'));
-      if (title.isEmpty) continue;
-
-      items.add(
-        ComicItem(
-          title: title,
-          href: href,
-          thumbnail: thumb,
-          type: 'Manga',
-        ),
-      );
-    }
+    final items = _parseCardItems(doc);
 
     _saveToCache(cacheKey, items);
     return items;
@@ -257,16 +240,18 @@ class BbatoParser extends ComicParser {
     return items;
   }
 
-  /// Shared parsing for search & fetchFiltered (both hit /filter).
-  List<ComicItem> _parseFilteredItems(Document doc) {
+  /// Shared parsing for list/search/filter pages (`.mt-updates-grid .mt-card`).
+  List<ComicItem> _parseFilteredItems(Document doc) => _parseCardItems(doc);
+
+  List<ComicItem> _parseCardItems(Document doc) {
     final items = <ComicItem>[];
-    for (final element in doc.querySelectorAll('.original.card-lg .unit')) {
-      final posterA = element.querySelector('a.poster');
-      final href = _toRelativeHref(posterA?.attributes['href'] ?? '');
+    for (final element in doc.querySelectorAll('.mt-updates-grid .mt-card')) {
+      final card = element.querySelector('a.mt-card-cover');
+      final href = _toRelativeHref(card?.attributes['href'] ?? '');
       if (href.isEmpty || href == '/') continue;
 
-      final title = element.querySelector('.info > a')?.text.trim() ?? '';
-      final thumb = _imageUrl(posterA?.querySelector('img'));
+      final title = element.querySelector('.mt-card-title')?.text.trim() ?? '';
+      final thumb = _imageUrl(card?.querySelector('img'));
       if (title.isEmpty) continue;
 
       items.add(
@@ -425,43 +410,37 @@ class BbatoParser extends ComicParser {
     if (title.isEmpty) throw Exception('Missing title');
 
     // Description
-    final description = doc.querySelector('.description')?.text.trim() ?? '';
+    final description = (doc.querySelector('#synopsisModal p') ??
+            doc.querySelector('.mt-comic-synopsis p'))
+        ?.text
+        .trim() ??
+        '';
 
-    // Author / genres / type — iterate the .meta rows (each row is a div whose
-    // first span holds a label like "Author:" or "Genres:").
-    final authorParts = <String>[];
+    // Author
+    final authors = doc
+        .querySelectorAll('.mt-author-line a')
+        .map((a) => a.text.trim())
+        .where((t) => t.isNotEmpty)
+        .join(', ');
+
+    // Genres & type
     final genres = <Genre>[];
     var type = '';
-    for (final row in doc.querySelectorAll('.meta > div')) {
-      final spans = row.querySelectorAll('span');
-      if (spans.isEmpty) continue;
-      final label = spans.first.text.trim().toLowerCase();
-
-      if (label == 'author:') {
-        for (final a in row.querySelectorAll('a')) {
-          final t = a.text.trim();
-          if (t.isNotEmpty) authorParts.add(t);
-        }
-      } else if (label.startsWith('genre')) {
-        for (final a in row.querySelectorAll('a')) {
-          final gTitle = a.text.trim();
-          if (gTitle.isEmpty) continue;
-          genres.add(
-            Genre(title: gTitle, href: _toRelativeHref(a.attributes['href'] ?? '')),
-          );
-          if (type.isEmpty) type = gTitle;
-        }
-      }
+    for (final a in doc.querySelectorAll('.mt-comic-badges a, .mt-hero-genres a')) {
+      final gTitle = a.text.trim();
+      if (gTitle.isEmpty) continue;
+      genres.add(
+        Genre(title: gTitle, href: _toRelativeHref(a.attributes['href'] ?? '')),
+      );
+      if (type.isEmpty) type = gTitle;
     }
-    final authors = authorParts.join(', ');
 
     // Status
-    String status = '';
-    final statusEl = doc.querySelector('.info > p');
-    status = (statusEl?.text.trim() ?? '').toLowerCase();
+    final status =
+        doc.querySelector('.mt-status-tag')?.text.trim().toLowerCase() ?? '';
 
     // Thumbnail
-    final thumb = _imageUrl(doc.querySelector('.poster img'));
+    final thumb = _imageUrl(doc.querySelector('.mt-comic-poster img'));
 
     // Chapters via JSON API
     final slug = cleanHref.split('/').last;

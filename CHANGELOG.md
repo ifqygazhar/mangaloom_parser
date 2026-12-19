@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.14]
+
+### Fixed
+
+- **ShinigamiParser**: Switched API host to `https://api.shinigami.io/v1`, added default `sort=latest&sort_order=desc` on `fetchAll`/`fetchFiltered`, and stripped leading/trailing slashes on genre slugs.
+- **KomikuParser**: Added `img.mangaku.top` to valid chapter image domains in `_isValidKomikuImageUrl`.
+- **KiryuuParser**: Updated domain and `Referer` from `v7.kiryuu.to` to `v8.kiryuu.to`.
+- **KomikindoParser**: Routed numeric genre IDs in `fetchByGenre` to `fetchFiltered` (`/daftar-manga/?genre[]=...`) to avoid 404s.
+- **IkiruParser**: Rewrote parser against Ikiru's new REST JSON API (`https://v1.ikiru.ws/api/v1/...`), replacing the deprecated WordPress NatsuId endpoints.
+- **BbatoParser**: Updated base URL to `https://bato1.co.uk` and migrated HTML selectors to `.mt-rank-item`, `.mt-updates-grid .mt-card`, and `.mt-comic-*`.
+- **MangaPlusParser**: Replaced deprecated `?format=json` requests with a zero-dependency Protobuf wire-format decoder and updated endpoints (`rankingV2`, `web_homeV4`, `all_v3`, `manga_viewer_v3`).
+
 ## [0.1.12]
 
 ### Added
