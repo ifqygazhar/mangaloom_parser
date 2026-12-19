@@ -30,6 +30,11 @@ class MangaPlusParser extends ComicParser {
   DateTime? _allTitlesCacheTime;
   String? _lastViewToken;
 
+  // Shared across instances in the same isolate so separate reader/image
+  // providers can still attach the `Plus-Vw-Token` returned by `fetchChapter`.
+  static String? _sharedViewToken;
+  static final Map<String, String> _chapterViewTokens = {};
+
   MangaPlusParser({http.Client? client})
     : _client = client ?? http.Client(),
       _sessionToken = const Uuid().v4();
@@ -52,11 +57,13 @@ class MangaPlusParser extends ComicParser {
   Map<String, String> get imageHeaders => {'User-Agent': _userAgent};
 
   @override
-  Map<String, String> get chapterImageHeaders => {
-    'User-Agent': _userAgent,
-    if (_lastViewToken != null && _lastViewToken!.isNotEmpty)
-      'Plus-Vw-Token': _lastViewToken!,
-  };
+  Map<String, String> get chapterImageHeaders {
+    final token = _lastViewToken ?? _sharedViewToken;
+    return {
+      'User-Agent': _userAgent,
+      if (token != null && token.isNotEmpty) 'Plus-Vw-Token': token,
+    };
+  }
 
   // ── Cache helpers ──────────────────────────────────────────────
 
@@ -510,6 +517,8 @@ class MangaPlusParser extends ComicParser {
     final viewToken = viewer.getString(19);
     if (viewToken.isNotEmpty) {
       _lastViewToken = viewToken;
+      _sharedViewToken = viewToken;
+      _chapterViewTokens[chapterId] = viewToken;
     }
 
     final panels = <String>[];
@@ -570,9 +579,19 @@ class MangaPlusParser extends ComicParser {
       encryptionKey = parts.length > 1 ? parts[1] : null;
     }
 
+    final chapterMatch = RegExp(r'/chapter/(\d+)/').firstMatch(imageUrl);
+    final chapterToken = chapterMatch != null
+        ? _chapterViewTokens[chapterMatch.group(1)]
+        : null;
+    final token = chapterToken ?? _lastViewToken ?? _sharedViewToken;
+    final headers = {
+      'User-Agent': _userAgent,
+      if (token != null && token.isNotEmpty) 'Plus-Vw-Token': token,
+    };
+
     final response = await _client.get(
       Uri.parse(imageUrl),
-      headers: chapterImageHeaders,
+      headers: headers,
     );
 
     if (response.statusCode != 200) {
