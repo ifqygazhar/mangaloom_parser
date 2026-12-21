@@ -14,6 +14,7 @@ void main() {
     'Bbato': () => BbatoParser(),
     'AsuraScans': () => AsuraScansParser(),
     'FlameComics': () => FlameComicsParser(),
+    'MangaFreak': () => MangaFreakParser(),
   };
 
   for (final entry in parsers.entries) {

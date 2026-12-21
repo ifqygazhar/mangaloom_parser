@@ -20,4 +20,5 @@ export 'src/parsers/id/komikindo_parser.dart';
 export 'src/parsers/en/bbato_parser.dart';
 export 'src/parsers/en/asurascans_parser.dart';
 export 'src/parsers/en/flamecomics_parser.dart';
+export 'src/parsers/en/mangafreak_parser.dart';
 export 'src/parsers/lib/natsu_parser.dart';
