@@ -6,13 +6,15 @@ import 'package:mangaloom_parser/src/utils/make_request_helper.dart';
 
 class ShinigamiParser extends ComicParser {
   static const String _baseApiUrl = 'https://api.shinigami.io/v1';
-  static const String _storageUrl = 'https://storage.shngm.id';
+  static const String _storageUrl = 'https://cdn.shinigami.gg';
 
   final http.Client _client;
 
   final Map<String, CachedResult> _listCache = {};
 
   static const int _defaultPageSize = 24;
+  static const int _chapterPageLimit = 2000;
+  static const int _genrePageLimit = 100;
   static const int _maxConcurrentRequests = 3;
 
   ShinigamiParser({http.Client? client}) : _client = client ?? http.Client();
@@ -73,17 +75,19 @@ class ShinigamiParser extends ComicParser {
     );
   }
 
-  @override
-  Future<List<ComicItem>> fetchPopular() async {
-    const cacheKey = 'popular-1';
+  int _offsetForPage(int page) => (page > 1 ? page - 1 : 0) * _defaultPageSize;
 
+  /// Fetch a manga list endpoint with caching and optional empty validation.
+  Future<List<ComicItem>> _fetchMangaList({
+    required String url,
+    required String cacheKey,
+    String? emptyErrorMessage,
+  }) async {
     final cached = _getFromCache(cacheKey);
     if (cached != null) {
       return cached;
     }
 
-    final url =
-        '$_baseApiUrl/manga/list?page=1&page_size=$_defaultPageSize&sort=popularity&sort_order=desc';
     final data = await helperMakeRequest(
       url: url,
       client: _client,
@@ -91,6 +95,10 @@ class ShinigamiParser extends ComicParser {
     );
 
     final List items = data['data'] as List;
+    if (items.isEmpty && emptyErrorMessage != null) {
+      throw Exception(emptyErrorMessage);
+    }
+
     final results = items
         .map((item) => _convertToComicItem(item as Map<String, dynamic>))
         .toList();
@@ -98,127 +106,61 @@ class ShinigamiParser extends ComicParser {
     _saveToCache(cacheKey, results);
 
     return results;
+  }
+
+  @override
+  Future<List<ComicItem>> fetchPopular() async {
+    const cacheKey = 'popular-1';
+    final url =
+        '$_baseApiUrl/manga/list?limit=$_defaultPageSize&offset=0&sort=popularity&sort_order=desc';
+    return _fetchMangaList(url: url, cacheKey: cacheKey);
   }
 
   @override
   Future<List<ComicItem>> fetchRecommended() async {
     const cacheKey = 'recommended-1';
-
-    final cached = _getFromCache(cacheKey);
-    if (cached != null) {
-      return cached;
-    }
-
     final url =
-        '$_baseApiUrl/manga/list?page=1&page_size=$_defaultPageSize&sort=rating&sort_order=desc';
-    final data = await helperMakeRequest(
-      url: url,
-      client: _client,
-      baseUrl: baseUrl,
-    );
-
-    final List items = data['data'] as List;
-    final results = items
-        .map((item) => _convertToComicItem(item as Map<String, dynamic>))
-        .toList();
-
-    _saveToCache(cacheKey, results);
-
-    return results;
+        '$_baseApiUrl/manga/list?limit=$_defaultPageSize&offset=0&sort=rating&sort_order=desc';
+    return _fetchMangaList(url: url, cacheKey: cacheKey);
   }
 
   @override
   Future<List<ComicItem>> fetchNewest({int page = 1}) async {
     final cacheKey = 'newest-$page';
-
-    final cached = _getFromCache(cacheKey);
-    if (cached != null) {
-      return cached;
-    }
-
+    final offset = _offsetForPage(page);
     final url =
-        '$_baseApiUrl/manga/list?page=$page&page_size=$_defaultPageSize&sort=latest&sort_order=desc';
-    final data = await helperMakeRequest(
+        '$_baseApiUrl/manga/list?limit=$_defaultPageSize&offset=$offset&sort=latest&sort_order=desc';
+    return _fetchMangaList(
       url: url,
-      client: _client,
-      baseUrl: baseUrl,
+      cacheKey: cacheKey,
+      emptyErrorMessage: 'Page not found',
     );
-
-    final List items = data['data'] as List;
-    if (items.isEmpty) {
-      throw Exception('Page not found');
-    }
-
-    final results = items
-        .map((item) => _convertToComicItem(item as Map<String, dynamic>))
-        .toList();
-
-    _saveToCache(cacheKey, results);
-
-    return results;
   }
 
   @override
   Future<List<ComicItem>> fetchAll({int page = 1}) async {
     final cacheKey = 'all-$page';
-
-    final cached = _getFromCache(cacheKey);
-    if (cached != null) {
-      return cached;
-    }
-
+    final offset = _offsetForPage(page);
     final url =
-        '$_baseApiUrl/manga/list?page=$page&page_size=$_defaultPageSize&sort=latest&sort_order=desc';
-    final data = await helperMakeRequest(
+        '$_baseApiUrl/manga/list?limit=$_defaultPageSize&offset=$offset&sort=latest&sort_order=desc';
+    return _fetchMangaList(
       url: url,
-      client: _client,
-      baseUrl: baseUrl,
+      cacheKey: cacheKey,
+      emptyErrorMessage: 'Page not found',
     );
-
-    final List items = data['data'] as List;
-    if (items.isEmpty) {
-      throw Exception('Page not found');
-    }
-
-    final results = items
-        .map((item) => _convertToComicItem(item as Map<String, dynamic>))
-        .toList();
-
-    _saveToCache(cacheKey, results);
-
-    return results;
   }
 
   @override
   Future<List<ComicItem>> search(String query) async {
     final encodedQuery = Uri.encodeComponent(query);
     final cacheKey = 'search-$encodedQuery';
-
-    final cached = _getFromCache(cacheKey);
-    if (cached != null) {
-      return cached;
-    }
-
     final url =
-        '$_baseApiUrl/manga/list?q=$encodedQuery&page=1&page_size=$_defaultPageSize';
-    final data = await helperMakeRequest(
+        '$_baseApiUrl/manga/list?q=$encodedQuery&limit=$_defaultPageSize&offset=0';
+    return _fetchMangaList(
       url: url,
-      client: _client,
-      baseUrl: baseUrl,
+      cacheKey: cacheKey,
+      emptyErrorMessage: 'No results found',
     );
-
-    final List items = data['data'] as List;
-    if (items.isEmpty) {
-      throw Exception('No results found');
-    }
-
-    final results = items
-        .map((item) => _convertToComicItem(item as Map<String, dynamic>))
-        .toList();
-
-    _saveToCache(cacheKey, results);
-
-    return results;
   }
 
   @override
@@ -226,32 +168,14 @@ class ShinigamiParser extends ComicParser {
     final cleanGenre = genre.replaceAll(RegExp(r'^/+|/+$'), '');
     final encodedGenre = Uri.encodeComponent(cleanGenre);
     final cacheKey = 'genre-$encodedGenre-$page';
-
-    final cached = _getFromCache(cacheKey);
-    if (cached != null) {
-      return cached;
-    }
-
+    final offset = _offsetForPage(page);
     final url =
-        '$_baseApiUrl/manga/list?page=$page&page_size=$_defaultPageSize&genre_include=$encodedGenre&genre_include_mode=and&sort=popularity&sort_order=desc';
-    final data = await helperMakeRequest(
+        '$_baseApiUrl/manga/list?limit=$_defaultPageSize&offset=$offset&genre_include=$encodedGenre&genre_include_mode=and&sort=popularity&sort_order=desc';
+    return _fetchMangaList(
       url: url,
-      client: _client,
-      baseUrl: baseUrl,
+      cacheKey: cacheKey,
+      emptyErrorMessage: 'Page not found',
     );
-
-    final List items = data['data'] as List;
-    if (items.isEmpty) {
-      throw Exception('Page not found');
-    }
-
-    final results = items
-        .map((item) => _convertToComicItem(item as Map<String, dynamic>))
-        .toList();
-
-    _saveToCache(cacheKey, results);
-
-    return results;
   }
 
   @override
@@ -263,13 +187,9 @@ class ShinigamiParser extends ComicParser {
     String? order,
   }) async {
     final cacheKey = 'filtered-$page-$genre-$status-$type-$order';
+    final offset = _offsetForPage(page);
 
-    final cached = _getFromCache(cacheKey);
-    if (cached != null) {
-      return cached;
-    }
-
-    var url = '$_baseApiUrl/manga/list?page=$page&page_size=$_defaultPageSize';
+    var url = '$_baseApiUrl/manga/list?limit=$_defaultPageSize&offset=$offset';
 
     if (order != null && order.isNotEmpty) {
       switch (order) {
@@ -314,24 +234,11 @@ class ShinigamiParser extends ComicParser {
       url += '&genre_include=$encodedGenre&genre_include_mode=and';
     }
 
-    final data = await helperMakeRequest(
+    return _fetchMangaList(
       url: url,
-      client: _client,
-      baseUrl: baseUrl,
+      cacheKey: cacheKey,
+      emptyErrorMessage: 'Page not found',
     );
-
-    final List items = data['data'] as List;
-    if (items.isEmpty) {
-      throw Exception('Page not found');
-    }
-
-    final results = items
-        .map((item) => _convertToComicItem(item as Map<String, dynamic>))
-        .toList();
-
-    _saveToCache(cacheKey, results);
-
-    return results;
   }
 
   /// Batch fetch multiple lists efficiently
@@ -400,17 +307,100 @@ class ShinigamiParser extends ComicParser {
 
   @override
   Future<List<Genre>> fetchGenres() async {
-    final url = '$_baseApiUrl/genre/list';
-    final data = await helperMakeRequest(
-      url: url,
-      client: _client,
-      baseUrl: baseUrl,
-    );
+    final genres = <Genre>[];
+    var offset = 0;
 
-    final List items = data['data'] as List;
-    return items.map((item) {
-      return Genre(title: item['name'] as String, href: '/${item['slug']}/');
-    }).toList();
+    while (true) {
+      final url =
+          '$_baseApiUrl/taxonomy/list?type=genre&limit=$_genrePageLimit&offset=$offset';
+      final data = await helperMakeRequest(
+        url: url,
+        client: _client,
+        baseUrl: baseUrl,
+      );
+
+      final List items = data['data'] as List;
+      if (items.isEmpty) {
+        break;
+      }
+
+      genres.addAll(
+        items.map((item) {
+          return Genre(
+            title: item['name'] as String,
+            href: '/${item['slug']}/',
+          );
+        }),
+      );
+
+      final meta = data['meta'] as Map<String, dynamic>?;
+      final hasNext = meta?['has_next'] == true;
+      if (!hasNext) {
+        break;
+      }
+      offset += items.length;
+    }
+
+    return genres;
+  }
+
+  /// Fetch all chapters for [mangaId] using limit + cursor pagination.
+  Future<List<Chapter>> _fetchAllChapters(String mangaId) async {
+    final chapters = <Chapter>[];
+    final seenCursors = <String>{};
+    String? cursor;
+
+    while (true) {
+      var chaptersUrl =
+          '$_baseApiUrl/chapter/$mangaId/list?limit=$_chapterPageLimit&sort_by=chapter_number&sort_order=asc';
+      if (cursor != null && cursor.isNotEmpty) {
+        chaptersUrl += '&cursor=${Uri.encodeQueryComponent(cursor)}';
+      }
+
+      final chaptersData = await helperMakeRequest(
+        url: chaptersUrl,
+        client: _client,
+        baseUrl: baseUrl,
+      );
+
+      final List chaptersList = chaptersData['data'] as List;
+      if (chaptersList.isEmpty) {
+        break;
+      }
+
+      chapters.addAll(
+        chaptersList.map((ch) {
+          final chapterNumber =
+              'Chapter ${(ch['chapter_number'] as num).toStringAsFixed(1)}';
+          final chapterSubtitle = ch['chapter_title'] as String? ?? '';
+
+          final chapterTitle = chapterSubtitle.isEmpty
+              ? chapterNumber
+              : '$chapterNumber: $chapterSubtitle';
+
+          return Chapter(
+            title: chapterTitle,
+            href: '/${ch['chapter_id']}/',
+            date: ch['release_date'] as String? ?? '',
+          );
+        }),
+      );
+
+      final meta = chaptersData['meta'] as Map<String, dynamic>?;
+      final hasNext = meta?['has_next'] == true;
+      final nextCursor = meta?['next_cursor'] as String?;
+
+      if (!hasNext ||
+          nextCursor == null ||
+          nextCursor.isEmpty ||
+          !seenCursors.add(nextCursor)) {
+        break;
+      }
+
+      cursor = nextCursor;
+    }
+
+    return chapters;
   }
 
   @override
@@ -454,31 +444,7 @@ class ShinigamiParser extends ComicParser {
         status = 'Unknown';
     }
 
-    final chaptersUrl =
-        '$_baseApiUrl/chapter/$mangaId/list?page=1&page_size=9999&sort_by=chapter_number&sort_order=asc';
-    final chaptersData = await helperMakeRequest(
-      url: chaptersUrl,
-      client: _client,
-      baseUrl: baseUrl,
-    );
-
-    final List chaptersList = chaptersData['data'] as List;
-    // final mangaTitle = item['title'] as String;
-    final chapters = chaptersList.map((ch) {
-      final chapterNumber =
-          'Chapter ${(ch['chapter_number'] as num).toStringAsFixed(1)}';
-      final chapterSubtitle = ch['chapter_title'] as String;
-
-      final chapterTitle = chapterSubtitle.isEmpty
-          ? chapterNumber
-          : '$chapterNumber: $chapterSubtitle';
-
-      return Chapter(
-        title: chapterTitle,
-        href: '/${ch['chapter_id']}/',
-        date: ch['release_date'] as String,
-      );
-    }).toList();
+    final chapters = await _fetchAllChapters(mangaId);
 
     final reversedChapters = chapters.reversed.toList();
 
@@ -521,9 +487,13 @@ class ShinigamiParser extends ComicParser {
     final chapter = responseData['chapter'] as Map<String, dynamic>;
     final basePath = chapter['path'] as String;
     final imagesList = chapter['data'] as List;
+    final rawBaseUrl = (responseData['base_url'] as String?)?.trim();
+    final imageBaseUrl = (rawBaseUrl != null && rawBaseUrl.isNotEmpty)
+        ? rawBaseUrl.replaceAll(RegExp(r'/+$'), '')
+        : _storageUrl;
 
     final panels = imagesList.map((imgName) {
-      return '$_storageUrl$basePath$imgName';
+      return '$imageBaseUrl$basePath$imgName';
     }).toList();
 
     final title = (responseData['chapter_title'] as String).isEmpty

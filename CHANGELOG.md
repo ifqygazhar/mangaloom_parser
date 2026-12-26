@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.17]
+
+### Fixed
+
+- **ShinigamiParser**: Updated API pagination and endpoints to match current `api.shinigami.io/v1` behavior:
+  - Fixed `fetchDetail` chapter listing capped at 12 chapters by switching from `page`/`page_size` to `limit=2000` with `cursor` pagination (`meta.has_next` / `meta.next_cursor`).
+  - Fixed `/manga/list` pagination across `fetchPopular`, `fetchRecommended`, `fetchNewest`, `fetchAll`, `search`, `fetchByGenre`, and `fetchFiltered` by switching from `page`/`page_size` to `limit` and `offset`.
+  - Updated `fetchGenres` from deprecated `/v1/genre/list` (404) to `/v1/taxonomy/list?type=genre` with `limit`/`offset` pagination.
+  - Updated `fetchChapter` to use `responseData['base_url']` when provided and changed the fallback storage host to `https://cdn.shinigami.gg`.
+
+### Added
+
+- **Tests**: Added unit tests in `test/shinigami_parser_test.dart` covering cursor-based chapter pagination, limit/offset list pagination, `/taxonomy/list` genre loading, and `base_url` panel resolution.
+
 ## [0.1.16]
 
 ### Added
